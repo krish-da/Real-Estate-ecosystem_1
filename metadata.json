@@ -1,0 +1,8 @@
+{
+  "name": "Remix LeadAgent — Real Estate Lead Ecosystem",
+  "description": "AI Lead Agents for Real Estate Brokers: instant WhatsApp replies, lead qualification, property matching, site-visit booking, follow-ups, and owner reports.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

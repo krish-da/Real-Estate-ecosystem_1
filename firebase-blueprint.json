@@ -1,0 +1,444 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user account record linking Firebase Auth UID to a broker workspace.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "brokerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "brokerId", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "BrokerWorkspace": {
+      "title": "BrokerWorkspace",
+      "description": "Isolated tenant workspace for a real estate brokerage, including operating hours, plan, and usage caps.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "businessName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "ownerName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "city": { "type": "string", "maxLength": 80 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "plan": { "type": "string", "enum": ["pilot", "growth", "agency"] },
+        "workingHours": { "type": "object" },
+        "caps": { "type": "object" },
+        "takeover": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "businessName", "ownerName", "email", "city", "phone", "plan", "workingHours", "caps", "takeover", "createdAt", "updatedAt"]
+    },
+    "Listing": {
+      "title": "Listing",
+      "description": "Real estate property inventory owned by a broker, including private owner contact details.",
+      "type": "object",
+      "properties": {
+        "brokerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "type": { "type": "string", "enum": ["buy", "rent"] },
+        "area": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "city": { "type": "string", "maxLength": 80 },
+        "bhk": { "type": "integer" },
+        "priceInr": { "type": "number" },
+        "furnishing": { "type": "string", "enum": ["unfurnished", "semi", "fully"] },
+        "availability": { "type": "string", "enum": ["available", "on_hold", "sold", "rented"] },
+        "description": { "type": "string", "maxLength": 4000 },
+        "photoUrl": { "type": "string", "maxLength": 1000 },
+        "publicLocation": { "type": "string", "maxLength": 200 },
+        "locationIsPublic": { "type": "boolean" },
+        "ownerName": { "type": "string", "maxLength": 120 },
+        "ownerPhone": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["brokerId", "ownerUid", "title", "type", "area", "city", "bhk", "priceInr", "furnishing", "availability", "description", "photoUrl", "ownerName", "ownerPhone", "createdAt", "updatedAt"]
+    },
+    "KnowledgeDoc": {
+      "title": "KnowledgeDoc",
+      "description": "Custom project brochure, floor plan spec, RERA doc, pricing sheet, or client note indexed for grounded RAG.",
+      "type": "object",
+      "properties": {
+        "brokerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "category": { "type": "string", "enum": ["project_brochure", "pricing_sheet", "rera_legal", "locality_guide", "client_custom", "faq"] },
+        "projectName": { "type": "string", "maxLength": 140 },
+        "content": { "type": "string", "minLength": 10, "maxLength": 25000 },
+        "chunkCount": { "type": "integer" },
+        "embeddingModel": { "type": "string", "maxLength": 80 },
+        "indexed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["brokerId", "ownerUid", "title", "category", "projectName", "content", "chunkCount", "embeddingModel", "indexed", "createdAt", "updatedAt"]
+    },
+    "KnowledgeChunk": {
+      "title": "KnowledgeChunk",
+      "description": "Vector-embedded text chunk derived from a broker KnowledgeDoc or Listing for semantic RAG retrieval.",
+      "type": "object",
+      "properties": {
+        "brokerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "docId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sourceTitle": { "type": "string", "maxLength": 180 },
+        "sourceType": { "type": "string", "enum": ["knowledge_doc", "listing", "client_note"] },
+        "chunkIndex": { "type": "integer" },
+        "text": { "type": "string", "maxLength": 2500 },
+        "embedding": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["brokerId", "ownerUid", "docId", "sourceTitle", "sourceType", "chunkIndex", "text", "embedding", "createdAt"]
+    },
+    "Client": {
+      "title": "Client",
+      "description": "Prospective buyer or tenant contact record owned by a broker.",
+      "type": "object",
+      "properties": {
+        "brokerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "phone": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "email": { "type": "string", "maxLength": 200 },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["brokerId", "ownerUid", "name", "phone", "email", "notes", "createdAt"]
+    },
+    "Lead": {
+      "title": "Lead",
+      "description": "Sales pipeline lead linked to a client inside a broker workspace.",
+      "type": "object",
+      "properties": {
+        "brokerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "source": { "type": "string", "enum": ["whatsapp", "ads", "portal", "website", "manual"] },
+        "stage": { "type": "string", "enum": ["new", "contacted", "qualified", "visit_booked", "visited", "negotiation", "won", "lost"] },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "lastContactedAt": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["brokerId", "ownerUid", "clientId", "source", "stage", "notes", "createdAt", "updatedAt"]
+    },
+    "ClientRequirement": {
+      "title": "ClientRequirement",
+      "description": "Structured property search requirement for a client and lead.",
+      "type": "object",
+      "properties": {
+        "brokerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "leadId": { "type": ["string", "null"], "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["buy", "rent"] },
+        "budgetMin": { "type": "number" },
+        "budgetMax": { "type": "number" },
+        "areas": { "type": "array" },
+        "bhk": { "type": ["integer", "null"] },
+        "furnishing": { "type": "string", "enum": ["any", "unfurnished", "semi", "fully"] },
+        "timeline": { "type": "string", "enum": ["immediate", "1_month", "3_months", "6_months", "just_exploring"] },
+        "loanStatus": { "type": "string", "enum": ["pre_approved", "applied", "not_started", "cash_buyer", "unknown"] },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["brokerId", "ownerUid", "clientId", "type", "budgetMin", "budgetMax", "areas", "furnishing", "timeline", "loanStatus", "notes", "createdAt"]
+    },
+    "LeadActivity": {
+      "title": "LeadActivity",
+      "description": "Timeline note, stage update, call, or message event on a lead.",
+      "type": "object",
+      "properties": {
+        "brokerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "leadId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kind": { "type": "string", "enum": ["note", "stage_change", "call", "message", "system"] },
+        "body": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["brokerId", "ownerUid", "leadId", "kind", "body", "createdAt"]
+    },
+    "FollowupTask": {
+      "title": "FollowupTask",
+      "description": "Manual follow-up task assigned to a lead.",
+      "type": "object",
+      "properties": {
+        "brokerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "leadId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "dueDate": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "enum": ["open", "done"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["brokerId", "ownerUid", "leadId", "title", "dueDate", "status", "createdAt"]
+    },
+    "Appointment": {
+      "title": "Appointment",
+      "description": "Scheduled site visit, call, or meeting in IST.",
+      "type": "object",
+      "properties": {
+        "brokerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kind": { "type": "string", "enum": ["site_visit", "call", "meeting", "follow_up"] },
+        "status": { "type": "string", "enum": ["scheduled", "completed", "no_show", "cancelled"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "leadId": { "type": "string", "maxLength": 128 },
+        "clientId": { "type": "string", "maxLength": 128 },
+        "listingId": { "type": "string", "maxLength": 128 },
+        "startsAt": { "type": "string", "maxLength": 64 },
+        "endsAt": { "type": "string", "maxLength": 64 },
+        "location": { "type": "string", "maxLength": 240 },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "reminderMinutes": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["brokerId", "ownerUid", "kind", "status", "title", "startsAt", "endsAt", "location", "notes", "createdAt", "updatedAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "WhatsApp thread state for a lead, including booking state machine and human takeover flags.",
+      "type": "object",
+      "properties": {
+        "brokerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "leadId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "channel": { "type": "string", "enum": ["whatsapp"] },
+        "customerPhone": { "type": "string", "maxLength": 32 },
+        "humanTakeover": { "type": "boolean" },
+        "optedOut": { "type": "boolean" },
+        "takeoverReason": { "type": "string", "maxLength": 300 },
+        "takeoverAt": { "type": "string", "maxLength": 64 },
+        "takeoverBy": { "type": "string", "maxLength": 32 },
+        "bookingState": { "type": "object" },
+        "lastMessageAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["brokerId", "ownerUid", "leadId", "clientId", "channel", "customerPhone", "humanTakeover", "optedOut", "lastMessageAt", "createdAt"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "Inbound or outbound message in a WhatsApp conversation.",
+      "type": "object",
+      "properties": {
+        "brokerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "conversationId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "leadId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "direction": { "type": "string", "enum": ["inbound", "outbound"] },
+        "sender": { "type": "string", "enum": ["customer", "agent", "human", "system"] },
+        "origin": { "type": "string", "enum": ["responder", "followup", "template_ack", "manual", "system"] },
+        "body": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "status": { "type": "string", "enum": ["received", "queued", "sent", "simulated", "failed"] },
+        "externalId": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["brokerId", "ownerUid", "conversationId", "leadId", "direction", "sender", "body", "status", "externalId", "createdAt"]
+    },
+    "AgentRun": {
+      "title": "AgentRun",
+      "description": "Execution trace of an AI agent run with model, tokens, latency, and tool steps.",
+      "type": "object",
+      "properties": {
+        "brokerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "conversationId": { "type": "string", "maxLength": 128 },
+        "leadId": { "type": "string", "maxLength": 128 },
+        "agent": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "maxLength": 64 },
+        "summary": { "type": "string", "maxLength": 1000 },
+        "model": { "type": "string", "maxLength": 80 },
+        "tokensIn": { "type": "integer" },
+        "tokensOut": { "type": "integer" },
+        "costInr": { "type": "number" },
+        "latencyMs": { "type": "integer" },
+        "inputSummary": { "type": "string", "maxLength": 300 },
+        "outputSummary": { "type": "string", "maxLength": 600 },
+        "toolActions": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["brokerId", "ownerUid", "leadId", "agent", "status", "summary", "createdAt"]
+    },
+    "FollowupJob": {
+      "title": "FollowupJob",
+      "description": "Automated scheduled follow-up or visit reminder job.",
+      "type": "object",
+      "properties": {
+        "brokerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "leadId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "conversationId": { "type": ["string", "null"], "maxLength": 128 },
+        "appointmentId": { "type": ["string", "null"], "maxLength": 128 },
+        "listingId": { "type": ["string", "null"], "maxLength": 128 },
+        "kind": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["scheduled", "sent", "cancelled", "suppressed", "failed"] },
+        "dueAt": { "type": "string", "maxLength": 64 },
+        "sentAt": { "type": ["string", "null"], "maxLength": 64 },
+        "language": { "type": "string", "enum": ["en", "hinglish"] },
+        "body": { "type": "string", "maxLength": 2000 },
+        "dedupeKey": { "type": "string", "maxLength": 200 },
+        "reason": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["brokerId", "ownerUid", "leadId", "clientId", "kind", "status", "dueAt", "language", "body", "dedupeKey", "reason", "createdAt", "updatedAt"]
+    },
+    "OwnerReport": {
+      "title": "OwnerReport",
+      "description": "Deterministic daily or weekly broker summary report.",
+      "type": "object",
+      "properties": {
+        "brokerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kind": { "type": "string", "enum": ["daily", "weekly"] },
+        "periodKey": { "type": "string", "maxLength": 64 },
+        "whatsappText": { "type": "string", "maxLength": 6000 },
+        "summarySource": { "type": "string", "enum": ["deterministic", "llm"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["brokerId", "ownerUid", "kind", "periodKey", "whatsappText", "createdAt"]
+    },
+    "Escalation": {
+      "title": "Escalation",
+      "description": "Human takeover escalation ticket with SLA deadline.",
+      "type": "object",
+      "properties": {
+        "brokerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "leadId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "conversationId": { "type": "string", "maxLength": 128 },
+        "trigger": { "type": "string", "maxLength": 64 },
+        "reason": { "type": "string", "maxLength": 400 },
+        "priority": { "type": "string", "enum": ["normal", "high", "urgent"] },
+        "status": { "type": "string", "enum": ["open", "acknowledged", "resolved"] },
+        "slaMinutes": { "type": "integer" },
+        "resolvedAt": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["brokerId", "ownerUid", "leadId", "trigger", "reason", "priority", "status", "slaMinutes", "createdAt"]
+    },
+    "AuditEvent": {
+      "title": "AuditEvent",
+      "description": "PII-scrubbed audit trail entry for compliance.",
+      "type": "object",
+      "properties": {
+        "brokerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actor": { "type": "string", "enum": ["agent", "broker", "system"] },
+        "action": { "type": "string", "maxLength": 80 },
+        "entityType": { "type": "string", "maxLength": 80 },
+        "entityId": { "type": "string", "maxLength": 128 },
+        "leadId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "maxLength": 600 },
+        "details": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["brokerId", "ownerUid", "actor", "action", "entityType", "entityId", "summary", "details", "createdAt"]
+    },
+    "UsageEvent": {
+      "title": "UsageEvent",
+      "description": "Metered AI and messaging usage event.",
+      "type": "object",
+      "properties": {
+        "brokerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kind": { "type": "string", "maxLength": 64 },
+        "quantity": { "type": "integer" },
+        "tokens": { "type": "integer" },
+        "costInr": { "type": "number" },
+        "leadId": { "type": "string", "maxLength": 128 },
+        "conversationId": { "type": "string", "maxLength": 128 },
+        "note": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["brokerId", "ownerUid", "kind", "quantity", "tokens", "costInr", "note", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account mapping Auth UID to broker workspace."
+    },
+    "/brokers/{brokerId}": {
+      "schema": { "$ref": "#/entities/BrokerWorkspace" },
+      "description": "Root workspace document for a brokerage tenant."
+    },
+    "/brokers/{brokerId}/listings/{listingId}": {
+      "schema": { "$ref": "#/entities/Listing" },
+      "description": "Broker-owned property listings (contains private owner PII)."
+    },
+    "/brokers/{brokerId}/knowledgeDocs/{docId}": {
+      "schema": { "$ref": "#/entities/KnowledgeDoc" },
+      "description": "Custom project brochures, RERA/pricing sheets, and client knowledge base documents."
+    },
+    "/brokers/{brokerId}/knowledgeChunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/KnowledgeChunk" },
+      "description": "Vector-embedded chunks used for grounded RAG retrieval."
+    },
+    "/brokers/{brokerId}/clients/{clientId}": {
+      "schema": { "$ref": "#/entities/Client" },
+      "description": "Client contact PII isolated to owning broker."
+    },
+    "/brokers/{brokerId}/leads/{leadId}": {
+      "schema": { "$ref": "#/entities/Lead" },
+      "description": "CRM sales pipeline leads for a broker."
+    },
+    "/brokers/{brokerId}/requirements/{reqId}": {
+      "schema": { "$ref": "#/entities/ClientRequirement" },
+      "description": "Versioned client property requirements."
+    },
+    "/brokers/{brokerId}/activities/{activityId}": {
+      "schema": { "$ref": "#/entities/LeadActivity" },
+      "description": "Activity timeline entries per lead."
+    },
+    "/brokers/{brokerId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/FollowupTask" },
+      "description": "Manual follow-up tasks per lead."
+    },
+    "/brokers/{brokerId}/appointments/{apptId}": {
+      "schema": { "$ref": "#/entities/Appointment" },
+      "description": "Scheduled site visits and calls in IST."
+    },
+    "/brokers/{brokerId}/conversations/{convId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "WhatsApp threads and conversational booking state."
+    },
+    "/brokers/{brokerId}/messages/{msgId}": {
+      "schema": { "$ref": "#/entities/Message" },
+      "description": "WhatsApp thread messages."
+    },
+    "/brokers/{brokerId}/agentRuns/{runId}": {
+      "schema": { "$ref": "#/entities/AgentRun" },
+      "description": "AI agent execution audit records."
+    },
+    "/brokers/{brokerId}/followups/{followupId}": {
+      "schema": { "$ref": "#/entities/FollowupJob" },
+      "description": "Automated follow-up queue jobs."
+    },
+    "/brokers/{brokerId}/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/OwnerReport" },
+      "description": "Generated owner intelligence reports."
+    },
+    "/brokers/{brokerId}/escalations/{escalationId}": {
+      "schema": { "$ref": "#/entities/Escalation" },
+      "description": "Human takeover escalation tickets."
+    },
+    "/brokers/{brokerId}/auditEvents/{auditId}": {
+      "schema": { "$ref": "#/entities/AuditEvent" },
+      "description": "Compliance audit events."
+    },
+    "/brokers/{brokerId}/usageEvents/{usageId}": {
+      "schema": { "$ref": "#/entities/UsageEvent" },
+      "description": "Metered AI and WhatsApp usage events."
+    }
+  }
+}

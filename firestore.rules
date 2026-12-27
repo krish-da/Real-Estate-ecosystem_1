@@ -1,0 +1,583 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function isValidShortStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+    function isBrokerOwner(brokerId) {
+      return isVerified()
+        && brokerId == request.auth.uid
+        && exists(/databases/$(database)/documents/brokers/$(brokerId))
+        && get(/databases/$(database)/documents/brokers/$(brokerId)).data.ownerUid == request.auth.uid;
+    }
+    function validTenantFields(data, brokerId) {
+      return isValidId(data.brokerId)
+        && data.brokerId == brokerId
+        && isValidId(data.ownerUid)
+        && data.ownerUid == request.auth.uid;
+    }
+
+    // Entity Validation Blueprints (synchronized with firebase-blueprint.json)
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'brokerId', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'brokerId', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.brokerId == request.auth.uid
+        && isValidShortStr(data.email, 3, 200)
+        && isValidShortStr(data.displayName, 1, 120)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBrokerWorkspace(data, brokerId) {
+      return data.keys().hasAll(['ownerUid', 'businessName', 'ownerName', 'email', 'city', 'phone', 'plan', 'workingHours', 'caps', 'takeover', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerUid', 'businessName', 'ownerName', 'email', 'city', 'phone', 'plan', 'workingHours', 'caps', 'takeover', 'createdAt', 'updatedAt'])
+        && data.ownerUid == request.auth.uid
+        && brokerId == request.auth.uid
+        && isValidShortStr(data.businessName, 2, 140)
+        && isValidShortStr(data.ownerName, 2, 120)
+        && isValidShortStr(data.email, 3, 200)
+        && isValidShortStr(data.city, 0, 80)
+        && isValidShortStr(data.phone, 0, 32)
+        && data.plan in ['pilot', 'growth', 'agency']
+        && data.workingHours is map
+        && data.caps is map
+        && data.takeover is map
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidListing(data, brokerId) {
+      return data.keys().hasAll(['brokerId', 'ownerUid', 'title', 'type', 'area', 'city', 'bhk', 'priceInr', 'furnishing', 'availability', 'description', 'photoUrl', 'ownerName', 'ownerPhone', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['brokerId', 'ownerUid', 'title', 'type', 'area', 'city', 'bhk', 'priceInr', 'furnishing', 'availability', 'description', 'photoUrl', 'publicLocation', 'locationIsPublic', 'ownerName', 'ownerPhone', 'createdAt', 'updatedAt'])
+        && validTenantFields(data, brokerId)
+        && isValidShortStr(data.title, 2, 180)
+        && data.type in ['buy', 'rent']
+        && isValidShortStr(data.area, 1, 100)
+        && isValidShortStr(data.city, 0, 80)
+        && data.bhk is int && data.bhk >= 1 && data.bhk <= 20
+        && data.priceInr is number && data.priceInr > 0
+        && data.furnishing in ['unfurnished', 'semi', 'fully']
+        && data.availability in ['available', 'on_hold', 'sold', 'rented']
+        && isValidShortStr(data.description, 0, 4000)
+        && isValidShortStr(data.photoUrl, 0, 1000)
+        && (!('publicLocation' in data) || isValidShortStr(data.publicLocation, 0, 200))
+        && (!('locationIsPublic' in data) || data.locationIsPublic is bool)
+        && isValidShortStr(data.ownerName, 0, 120)
+        && isValidShortStr(data.ownerPhone, 0, 32)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidKnowledgeDoc(data, brokerId) {
+      return data.keys().hasAll(['brokerId', 'ownerUid', 'title', 'category', 'projectName', 'content', 'chunkCount', 'embeddingModel', 'indexed', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['brokerId', 'ownerUid', 'title', 'category', 'projectName', 'content', 'chunkCount', 'embeddingModel', 'indexed', 'createdAt', 'updatedAt'])
+        && validTenantFields(data, brokerId)
+        && isValidShortStr(data.title, 2, 180)
+        && data.category in ['project_brochure', 'pricing_sheet', 'rera_legal', 'locality_guide', 'client_custom', 'faq']
+        && isValidShortStr(data.projectName, 0, 140)
+        && isValidShortStr(data.content, 10, 25000)
+        && data.chunkCount is int && data.chunkCount >= 0 && data.chunkCount <= 200
+        && isValidShortStr(data.embeddingModel, 0, 80)
+        && data.indexed is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidKnowledgeChunk(data, brokerId) {
+      return data.keys().hasAll(['brokerId', 'ownerUid', 'docId', 'sourceTitle', 'sourceType', 'chunkIndex', 'text', 'embedding', 'createdAt'])
+        && data.keys().hasOnly(['brokerId', 'ownerUid', 'docId', 'sourceTitle', 'sourceType', 'chunkIndex', 'text', 'embedding', 'createdAt'])
+        && validTenantFields(data, brokerId)
+        && isValidId(data.docId)
+        && isValidShortStr(data.sourceTitle, 1, 180)
+        && data.sourceType in ['knowledge_doc', 'listing', 'client_note']
+        && data.chunkIndex is int && data.chunkIndex >= 0 && data.chunkIndex <= 500
+        && isValidShortStr(data.text, 1, 2500)
+        && data.embedding is list && data.embedding.size() <= 4096
+        && (data.embedding.size() == 0 || data.embedding[0] is number)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidClient(data, brokerId) {
+      return data.keys().hasAll(['brokerId', 'ownerUid', 'name', 'phone', 'email', 'notes', 'createdAt'])
+        && data.keys().hasOnly(['brokerId', 'ownerUid', 'name', 'phone', 'email', 'notes', 'createdAt'])
+        && validTenantFields(data, brokerId)
+        && isValidShortStr(data.name, 1, 120)
+        && isValidShortStr(data.phone, 4, 32)
+        && isValidShortStr(data.email, 0, 200)
+        && isValidShortStr(data.notes, 0, 2000)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidLead(data, brokerId) {
+      return data.keys().hasAll(['brokerId', 'ownerUid', 'clientId', 'source', 'stage', 'notes', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['brokerId', 'ownerUid', 'clientId', 'source', 'stage', 'notes', 'lastContactedAt', 'createdAt', 'updatedAt'])
+        && validTenantFields(data, brokerId)
+        && isValidId(data.clientId)
+        && data.source in ['whatsapp', 'ads', 'portal', 'website', 'manual']
+        && data.stage in ['new', 'contacted', 'qualified', 'visit_booked', 'visited', 'negotiation', 'won', 'lost']
+        && isValidShortStr(data.notes, 0, 2000)
+        && (!('lastContactedAt' in data) || data.lastContactedAt == null || isValidShortStr(data.lastContactedAt, 0, 64))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRequirement(data, brokerId) {
+      return data.keys().hasAll(['brokerId', 'ownerUid', 'clientId', 'type', 'budgetMin', 'budgetMax', 'areas', 'furnishing', 'timeline', 'loanStatus', 'notes', 'createdAt'])
+        && data.keys().hasOnly(['brokerId', 'ownerUid', 'clientId', 'leadId', 'type', 'budgetMin', 'budgetMax', 'areas', 'bhk', 'furnishing', 'timeline', 'loanStatus', 'notes', 'createdAt'])
+        && validTenantFields(data, brokerId)
+        && isValidId(data.clientId)
+        && (!('leadId' in data) || data.leadId == null || isValidId(data.leadId))
+        && data.type in ['buy', 'rent']
+        && data.budgetMin is number && data.budgetMin >= 0
+        && data.budgetMax is number && data.budgetMax >= 0
+        && data.areas is list && data.areas.size() <= 30
+        && (data.areas.size() == 0 || data.areas[0] is string)
+        && (!('bhk' in data) || data.bhk == null || (data.bhk is int && data.bhk >= 1 && data.bhk <= 20))
+        && data.furnishing in ['any', 'unfurnished', 'semi', 'fully']
+        && data.timeline in ['immediate', '1_month', '3_months', '6_months', 'just_exploring']
+        && data.loanStatus in ['pre_approved', 'applied', 'not_started', 'cash_buyer', 'unknown']
+        && isValidShortStr(data.notes, 0, 2000)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidActivity(data, brokerId) {
+      return data.keys().hasAll(['brokerId', 'ownerUid', 'leadId', 'kind', 'body', 'createdAt'])
+        && data.keys().hasOnly(['brokerId', 'ownerUid', 'leadId', 'kind', 'body', 'createdAt'])
+        && validTenantFields(data, brokerId)
+        && isValidId(data.leadId)
+        && data.kind in ['note', 'stage_change', 'call', 'message', 'system']
+        && isValidShortStr(data.body, 1, 2000)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidTask(data, brokerId) {
+      return data.keys().hasAll(['brokerId', 'ownerUid', 'leadId', 'title', 'dueDate', 'status', 'createdAt'])
+        && data.keys().hasOnly(['brokerId', 'ownerUid', 'leadId', 'title', 'dueDate', 'status', 'createdAt'])
+        && validTenantFields(data, brokerId)
+        && isValidId(data.leadId)
+        && isValidShortStr(data.title, 1, 200)
+        && isValidShortStr(data.dueDate, 1, 32)
+        && data.status in ['open', 'done']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAppointment(data, brokerId) {
+      return data.keys().hasAll(['brokerId', 'ownerUid', 'kind', 'status', 'title', 'startsAt', 'endsAt', 'location', 'notes', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['brokerId', 'ownerUid', 'kind', 'status', 'title', 'leadId', 'clientId', 'listingId', 'startsAt', 'endsAt', 'location', 'notes', 'reminderMinutes', 'createdAt', 'updatedAt'])
+        && validTenantFields(data, brokerId)
+        && data.kind in ['site_visit', 'call', 'meeting', 'follow_up']
+        && data.status in ['scheduled', 'completed', 'no_show', 'cancelled']
+        && isValidShortStr(data.title, 1, 200)
+        && (!('leadId' in data) || data.leadId == null || isValidId(data.leadId))
+        && (!('clientId' in data) || data.clientId == null || isValidId(data.clientId))
+        && (!('listingId' in data) || data.listingId == null || isValidId(data.listingId))
+        && isValidShortStr(data.startsAt, 4, 64)
+        && isValidShortStr(data.endsAt, 4, 64)
+        && isValidShortStr(data.location, 0, 240)
+        && isValidShortStr(data.notes, 0, 2000)
+        && (!('reminderMinutes' in data) || data.reminderMinutes == null || data.reminderMinutes is int)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidConversation(data, brokerId) {
+      return data.keys().hasAll(['brokerId', 'ownerUid', 'leadId', 'clientId', 'channel', 'customerPhone', 'humanTakeover', 'optedOut', 'lastMessageAt', 'createdAt'])
+        && data.keys().hasOnly(['brokerId', 'ownerUid', 'leadId', 'clientId', 'channel', 'customerPhone', 'humanTakeover', 'optedOut', 'takeoverReason', 'takeoverAt', 'takeoverBy', 'bookingState', 'lastMessageAt', 'createdAt'])
+        && validTenantFields(data, brokerId)
+        && isValidId(data.leadId)
+        && isValidId(data.clientId)
+        && data.channel == 'whatsapp'
+        && isValidShortStr(data.customerPhone, 0, 32)
+        && data.humanTakeover is bool
+        && data.optedOut is bool
+        && (!('takeoverReason' in data) || data.takeoverReason == null || isValidShortStr(data.takeoverReason, 0, 300))
+        && (!('takeoverAt' in data) || data.takeoverAt == null || isValidShortStr(data.takeoverAt, 0, 64))
+        && (!('takeoverBy' in data) || data.takeoverBy == null || data.takeoverBy in ['broker', 'agent'])
+        && (!('bookingState' in data) || data.bookingState == null || data.bookingState is map)
+        && isValidShortStr(data.lastMessageAt, 4, 64)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidMessage(data, brokerId) {
+      return data.keys().hasAll(['brokerId', 'ownerUid', 'conversationId', 'leadId', 'direction', 'sender', 'body', 'status', 'externalId', 'createdAt'])
+        && data.keys().hasOnly(['brokerId', 'ownerUid', 'conversationId', 'leadId', 'direction', 'sender', 'origin', 'body', 'status', 'externalId', 'createdAt'])
+        && validTenantFields(data, brokerId)
+        && isValidId(data.conversationId)
+        && isValidId(data.leadId)
+        && data.direction in ['inbound', 'outbound']
+        && data.sender in ['customer', 'agent', 'human', 'system']
+        && (!('origin' in data) || data.origin in ['responder', 'followup', 'template_ack', 'manual', 'system'])
+        && isValidShortStr(data.body, 1, 4000)
+        && data.status in ['received', 'queued', 'sent', 'simulated', 'failed']
+        && isValidShortStr(data.externalId, 0, 160)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAgentRun(data, brokerId) {
+      return data.keys().hasAll(['brokerId', 'ownerUid', 'leadId', 'agent', 'status', 'summary', 'createdAt'])
+        && data.keys().hasOnly(['brokerId', 'ownerUid', 'conversationId', 'leadId', 'agent', 'status', 'summary', 'model', 'tokensIn', 'tokensOut', 'costInr', 'latencyMs', 'inputSummary', 'outputSummary', 'toolActions', 'createdAt'])
+        && validTenantFields(data, brokerId)
+        && isValidShortStr(data.leadId, 0, 128)
+        && isValidShortStr(data.agent, 1, 64)
+        && isValidShortStr(data.status, 1, 64)
+        && isValidShortStr(data.summary, 1, 1000)
+        && (!('toolActions' in data) || (data.toolActions is list && data.toolActions.size() <= 20))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidFollowup(data, brokerId) {
+      return data.keys().hasAll(['brokerId', 'ownerUid', 'leadId', 'clientId', 'kind', 'status', 'dueAt', 'language', 'body', 'dedupeKey', 'reason', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['brokerId', 'ownerUid', 'leadId', 'clientId', 'conversationId', 'appointmentId', 'listingId', 'kind', 'status', 'dueAt', 'sentAt', 'language', 'body', 'dedupeKey', 'reason', 'createdAt', 'updatedAt'])
+        && validTenantFields(data, brokerId)
+        && isValidId(data.leadId)
+        && isValidId(data.clientId)
+        && (!('conversationId' in data) || data.conversationId == null || isValidId(data.conversationId))
+        && (!('appointmentId' in data) || data.appointmentId == null || isValidId(data.appointmentId))
+        && (!('listingId' in data) || data.listingId == null || isValidId(data.listingId))
+        && isValidShortStr(data.kind, 1, 64)
+        && data.status in ['scheduled', 'sent', 'cancelled', 'suppressed', 'failed']
+        && isValidShortStr(data.dueAt, 4, 64)
+        && (!('sentAt' in data) || data.sentAt == null || isValidShortStr(data.sentAt, 0, 64))
+        && data.language in ['en', 'hinglish']
+        && isValidShortStr(data.body, 1, 2000)
+        && isValidShortStr(data.dedupeKey, 1, 200)
+        && isValidShortStr(data.reason, 0, 400)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReport(data, brokerId) {
+      return data.keys().hasAll(['brokerId', 'ownerUid', 'kind', 'periodKey', 'whatsappText', 'createdAt'])
+        && data.keys().hasOnly(['brokerId', 'ownerUid', 'kind', 'periodKey', 'whatsappText', 'summarySource', 'payload', 'createdAt'])
+        && validTenantFields(data, brokerId)
+        && data.kind in ['daily', 'weekly']
+        && isValidShortStr(data.periodKey, 1, 64)
+        && isValidShortStr(data.whatsappText, 1, 6000)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidEscalation(data, brokerId) {
+      return data.keys().hasAll(['brokerId', 'ownerUid', 'leadId', 'trigger', 'reason', 'priority', 'status', 'slaMinutes', 'createdAt'])
+        && data.keys().hasOnly(['brokerId', 'ownerUid', 'leadId', 'conversationId', 'trigger', 'reason', 'priority', 'status', 'slaMinutes', 'resolvedAt', 'createdAt'])
+        && validTenantFields(data, brokerId)
+        && isValidId(data.leadId)
+        && isValidShortStr(data.trigger, 1, 64)
+        && isValidShortStr(data.reason, 1, 400)
+        && data.priority in ['normal', 'high', 'urgent']
+        && data.status in ['open', 'acknowledged', 'resolved']
+        && data.slaMinutes is int && data.slaMinutes >= 1 && data.slaMinutes <= 1440
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAuditEvent(data, brokerId) {
+      return data.keys().hasAll(['brokerId', 'ownerUid', 'actor', 'action', 'entityType', 'entityId', 'summary', 'details', 'createdAt'])
+        && data.keys().hasOnly(['brokerId', 'ownerUid', 'actor', 'action', 'entityType', 'entityId', 'leadId', 'summary', 'details', 'createdAt'])
+        && validTenantFields(data, brokerId)
+        && data.actor in ['agent', 'broker', 'system']
+        && isValidShortStr(data.action, 1, 80)
+        && isValidShortStr(data.entityType, 1, 80)
+        && isValidShortStr(data.entityId, 1, 128)
+        && isValidShortStr(data.summary, 1, 600)
+        && data.details is map
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUsageEvent(data, brokerId) {
+      return data.keys().hasAll(['brokerId', 'ownerUid', 'kind', 'quantity', 'tokens', 'costInr', 'note', 'createdAt'])
+        && data.keys().hasOnly(['brokerId', 'ownerUid', 'kind', 'quantity', 'tokens', 'costInr', 'leadId', 'conversationId', 'note', 'createdAt'])
+        && validTenantFields(data, brokerId)
+        && isValidShortStr(data.kind, 1, 64)
+        && data.quantity is int && data.quantity >= 0
+        && data.tokens is int && data.tokens >= 0
+        && data.costInr is number && data.costInr >= 0
+        && isValidShortStr(data.note, 0, 300)
+        && data.createdAt is timestamp;
+    }
+
+    // Users collection (PII isolated to owner)
+    match /users/{userId} {
+      allow get: if isVerified() && isValidId(userId) && userId == request.auth.uid;
+      allow create: if isVerified() && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && userId == request.auth.uid
+        && incoming().uid == existing().uid
+        && incoming().brokerId == existing().brokerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt']);
+    }
+
+    // Broker workspaces & tenant-isolated subcollections
+    match /brokers/{brokerId} {
+      allow get: if isVerified() && isValidId(brokerId) && brokerId == request.auth.uid;
+      allow create: if isVerified() && isValidId(brokerId)
+        && isValidBrokerWorkspace(incoming(), brokerId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(brokerId)
+        && isValidBrokerWorkspace(incoming(), brokerId)
+        && existing().ownerUid == request.auth.uid
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['businessName', 'ownerName', 'city', 'phone', 'plan', 'workingHours', 'caps', 'takeover', 'updatedAt']);
+
+      match /listings/{listingId} {
+        allow get: if isBrokerOwner(brokerId) && isValidId(listingId);
+        allow list: if isBrokerOwner(brokerId) && existing().ownerUid == request.auth.uid;
+        allow create: if isBrokerOwner(brokerId) && isValidId(listingId)
+          && isValidListing(incoming(), brokerId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isBrokerOwner(brokerId) && isValidId(listingId)
+          && isValidListing(incoming(), brokerId)
+          && incoming().brokerId == existing().brokerId
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'type', 'area', 'city', 'bhk', 'priceInr', 'furnishing', 'availability', 'description', 'photoUrl', 'publicLocation', 'locationIsPublic', 'ownerName', 'ownerPhone', 'updatedAt']);
+        allow delete: if isBrokerOwner(brokerId) && isValidId(listingId);
+      }
+
+      match /knowledgeDocs/{docId} {
+        allow get: if isBrokerOwner(brokerId) && isValidId(docId);
+        allow list: if isBrokerOwner(brokerId) && existing().ownerUid == request.auth.uid;
+        allow create: if isBrokerOwner(brokerId) && isValidId(docId)
+          && isValidKnowledgeDoc(incoming(), brokerId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isBrokerOwner(brokerId) && isValidId(docId)
+          && isValidKnowledgeDoc(incoming(), brokerId)
+          && incoming().brokerId == existing().brokerId
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'projectName', 'content', 'chunkCount', 'embeddingModel', 'indexed', 'updatedAt']);
+        allow delete: if isBrokerOwner(brokerId) && isValidId(docId);
+      }
+
+      match /knowledgeChunks/{chunkId} {
+        allow get: if isBrokerOwner(brokerId) && isValidId(chunkId);
+        allow list: if isBrokerOwner(brokerId) && existing().ownerUid == request.auth.uid;
+        allow create: if isBrokerOwner(brokerId) && isValidId(chunkId)
+          && isValidKnowledgeChunk(incoming(), brokerId)
+          && incoming().createdAt == request.time;
+        allow delete: if isBrokerOwner(brokerId) && isValidId(chunkId);
+      }
+
+      match /clients/{clientId} {
+        allow get: if isBrokerOwner(brokerId) && isValidId(clientId);
+        allow list: if isBrokerOwner(brokerId) && existing().ownerUid == request.auth.uid;
+        allow create: if isBrokerOwner(brokerId) && isValidId(clientId)
+          && isValidClient(incoming(), brokerId)
+          && incoming().createdAt == request.time;
+        allow update: if isBrokerOwner(brokerId) && isValidId(clientId)
+          && isValidClient(incoming(), brokerId)
+          && incoming().brokerId == existing().brokerId
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'email', 'notes']);
+        allow delete: if isBrokerOwner(brokerId) && isValidId(clientId);
+      }
+
+      match /leads/{leadId} {
+        allow get: if isBrokerOwner(brokerId) && isValidId(leadId);
+        allow list: if isBrokerOwner(brokerId) && existing().ownerUid == request.auth.uid;
+        allow create: if isBrokerOwner(brokerId) && isValidId(leadId)
+          && isValidLead(incoming(), brokerId)
+          && existsAfter(/databases/$(database)/documents/brokers/$(brokerId)/clients/$(incoming().clientId))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isBrokerOwner(brokerId) && isValidId(leadId)
+          && isValidLead(incoming(), brokerId)
+          && incoming().brokerId == existing().brokerId
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().clientId == existing().clientId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['stage', 'notes', 'lastContactedAt', 'updatedAt']);
+        allow delete: if isBrokerOwner(brokerId) && isValidId(leadId);
+      }
+
+      match /requirements/{reqId} {
+        allow get: if isBrokerOwner(brokerId) && isValidId(reqId);
+        allow list: if isBrokerOwner(brokerId) && existing().ownerUid == request.auth.uid;
+        allow create: if isBrokerOwner(brokerId) && isValidId(reqId)
+          && isValidRequirement(incoming(), brokerId)
+          && incoming().createdAt == request.time;
+      }
+
+      match /activities/{activityId} {
+        allow get: if isBrokerOwner(brokerId) && isValidId(activityId);
+        allow list: if isBrokerOwner(brokerId) && existing().ownerUid == request.auth.uid;
+        allow create: if isBrokerOwner(brokerId) && isValidId(activityId)
+          && isValidActivity(incoming(), brokerId)
+          && incoming().createdAt == request.time;
+      }
+
+      match /tasks/{taskId} {
+        allow get: if isBrokerOwner(brokerId) && isValidId(taskId);
+        allow list: if isBrokerOwner(brokerId) && existing().ownerUid == request.auth.uid;
+        allow create: if isBrokerOwner(brokerId) && isValidId(taskId)
+          && isValidTask(incoming(), brokerId)
+          && incoming().createdAt == request.time;
+        allow update: if isBrokerOwner(brokerId) && isValidId(taskId)
+          && isValidTask(incoming(), brokerId)
+          && incoming().brokerId == existing().brokerId
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().leadId == existing().leadId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      }
+
+      match /appointments/{apptId} {
+        allow get: if isBrokerOwner(brokerId) && isValidId(apptId);
+        allow list: if isBrokerOwner(brokerId) && existing().ownerUid == request.auth.uid;
+        allow create: if isBrokerOwner(brokerId) && isValidId(apptId)
+          && isValidAppointment(incoming(), brokerId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isBrokerOwner(brokerId) && isValidId(apptId)
+          && isValidAppointment(incoming(), brokerId)
+          && existing().status == 'scheduled'
+          && incoming().brokerId == existing().brokerId
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['kind', 'status', 'title', 'leadId', 'clientId', 'listingId', 'startsAt', 'endsAt', 'location', 'notes', 'reminderMinutes', 'updatedAt'])
+          );
+      }
+
+      match /conversations/{convId} {
+        allow get: if isBrokerOwner(brokerId) && isValidId(convId);
+        allow list: if isBrokerOwner(brokerId) && existing().ownerUid == request.auth.uid;
+        allow create: if isBrokerOwner(brokerId) && isValidId(convId)
+          && isValidConversation(incoming(), brokerId)
+          && incoming().createdAt == request.time;
+        allow update: if isBrokerOwner(brokerId) && isValidId(convId)
+          && isValidConversation(incoming(), brokerId)
+          && incoming().brokerId == existing().brokerId
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().leadId == existing().leadId
+          && incoming().clientId == existing().clientId
+          && incoming().createdAt == existing().createdAt
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['humanTakeover', 'takeoverReason', 'takeoverAt', 'takeoverBy'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['optedOut'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['bookingState', 'lastMessageAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['humanTakeover', 'optedOut', 'takeoverReason', 'takeoverAt', 'takeoverBy', 'bookingState', 'lastMessageAt'])
+          );
+      }
+
+      match /messages/{msgId} {
+        allow get: if isBrokerOwner(brokerId) && isValidId(msgId);
+        allow list: if isBrokerOwner(brokerId) && existing().ownerUid == request.auth.uid;
+        allow create: if isBrokerOwner(brokerId) && isValidId(msgId)
+          && isValidMessage(incoming(), brokerId)
+          && incoming().createdAt == request.time;
+      }
+
+      match /agentRuns/{runId} {
+        allow get: if isBrokerOwner(brokerId) && isValidId(runId);
+        allow list: if isBrokerOwner(brokerId) && existing().ownerUid == request.auth.uid;
+        allow create: if isBrokerOwner(brokerId) && isValidId(runId)
+          && isValidAgentRun(incoming(), brokerId)
+          && incoming().createdAt == request.time;
+      }
+
+      match /followups/{followupId} {
+        allow get: if isBrokerOwner(brokerId) && isValidId(followupId);
+        allow list: if isBrokerOwner(brokerId) && existing().ownerUid == request.auth.uid;
+        allow create: if isBrokerOwner(brokerId) && isValidId(followupId)
+          && isValidFollowup(incoming(), brokerId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isBrokerOwner(brokerId) && isValidId(followupId)
+          && isValidFollowup(incoming(), brokerId)
+          && existing().status == 'scheduled'
+          && incoming().brokerId == existing().brokerId
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().leadId == existing().leadId
+          && incoming().clientId == existing().clientId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'dueAt', 'sentAt', 'reason', 'updatedAt']);
+      }
+
+      match /reports/{reportId} {
+        allow get: if isBrokerOwner(brokerId) && isValidId(reportId);
+        allow list: if isBrokerOwner(brokerId) && existing().ownerUid == request.auth.uid;
+        allow create: if isBrokerOwner(brokerId) && isValidId(reportId)
+          && isValidReport(incoming(), brokerId)
+          && incoming().createdAt == request.time;
+        allow update: if isBrokerOwner(brokerId) && isValidId(reportId)
+          && isValidReport(incoming(), brokerId)
+          && incoming().brokerId == existing().brokerId
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['whatsappText', 'summarySource', 'payload']);
+      }
+
+      match /escalations/{escalationId} {
+        allow get: if isBrokerOwner(brokerId) && isValidId(escalationId);
+        allow list: if isBrokerOwner(brokerId) && existing().ownerUid == request.auth.uid;
+        allow create: if isBrokerOwner(brokerId) && isValidId(escalationId)
+          && isValidEscalation(incoming(), brokerId)
+          && incoming().createdAt == request.time;
+        allow update: if isBrokerOwner(brokerId) && isValidId(escalationId)
+          && isValidEscalation(incoming(), brokerId)
+          && existing().status != 'resolved'
+          && incoming().brokerId == existing().brokerId
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().leadId == existing().leadId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'resolvedAt']);
+      }
+
+      match /auditEvents/{auditId} {
+        allow get: if isBrokerOwner(brokerId) && isValidId(auditId);
+        allow list: if isBrokerOwner(brokerId) && existing().ownerUid == request.auth.uid;
+        allow create: if isBrokerOwner(brokerId) && isValidId(auditId)
+          && isValidAuditEvent(incoming(), brokerId)
+          && incoming().createdAt == request.time;
+      }
+
+      match /usageEvents/{usageId} {
+        allow get: if isBrokerOwner(brokerId) && isValidId(usageId);
+        allow list: if isBrokerOwner(brokerId) && existing().ownerUid == request.auth.uid;
+        allow create: if isBrokerOwner(brokerId) && isValidId(usageId)
+          && isValidUsageEvent(incoming(), brokerId)
+          && incoming().createdAt == request.time;
+      }
+    }
+  }
+}
